@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>VOID Protocol</title>
+
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="mobile-web-app-capable" content="yes">
+    
+    <style>
+        :root { --red: #ff0000; --bg: #000000; }
+        
+        body { 
+            background: var(--bg); color: var(--red); 
+            font-family: 'Courier New', monospace; 
+            display: flex; flex-direction: column; align-items: center; justify-content: center; 
+            height: 100vh; margin: 0; overflow: hidden;
+            user-select: none;
+        }
+
+        /* Rosto do VOID */
+        #face { width: 350px; height: 250px; position: relative; margin-bottom: 20px; transition: 0.5s; }
+        
+        .pixel { 
+            position: absolute; background: var(--red); 
+            filter: drop-shadow(0 0 12px var(--red)); 
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); 
+        }
+        
+        .eye { 
+            width: 120px; height: 60px; top: 80px; 
+            clip-path: polygon(0% 0%, 100% 70%, 100% 100%, 0% 100%);
+        }
+        #l { left: 20px; transform: rotate(-15deg); }
+        #r { right: 20px; transform: scaleX(-1) rotate(-15deg); }
+        
+        #mouth { width: 80px; height: 6px; top: 190px; left: 135px; border-radius: 2px; }
+
+        /* --- NOVAS EXPRESSÕES --- */
+
+        /* Pensativo: Olhando para cima (como em cartoon) */
+        .thinking { top: 30px !important; transform: rotate(0deg) scaleX(0.85) !important; }
+        #r.thinking { transform: scaleX(-1) rotate(0deg) scaleX(0.85) !important; }
+
+        /* Zombando: Revirando os olhos / Semicerrados */
+        .mocking { transform: rotate(10deg) scaleY(0.3) !important; top: 100px !important; }
+        #r.mocking { transform: scaleX(-1) rotate(10deg) scaleY(0.3) !important; top: 100px !important; }
+
+        /* Argumentando/Apontando: Olhar fixo e bravo */
+        .arguing { transform: scale(1.2) rotate(-20deg) !important; filter: drop-shadow(0 0 20px #fff); }
+        #r.arguing { transform: scaleX(-1) scale(1.2) rotate(-20deg) !important; filter: drop-shadow(0 0 20px #fff); }
+
+        /* Falando (Animação de boca) */
+        .talking-mouth { animation: talk 0.15s infinite; }
+        @keyframes talk { 0%, 100% { height: 6px; } 50% { height: 25px; } }
+
+        /* Interface */
+        #output { 
+            width: 85%; text-align: center; height: 60px; 
+            font-size: 1.4rem; font-weight: bold; 
+            text-transform: uppercase; letter-spacing: 2px;
+            margin-top: 20px;
+        }
+
+        #mic-btn { 
+            width: 80px; height: 80px; border-radius: 50%; 
+            border: 2px solid var(--red); background: none; 
+            color: var(--red); font-size: 2rem; cursor: pointer; 
+            margin-top: 30px; transition: 0.3s;
+            display: flex; align-items: center; justify-content: center;
+        }
+        #mic-btn.recording { background: var(--red); color: black; box-shadow: 0 0 30px var(--red); transform: scale(1.1); }
+    </style>
+</head>
+<body>
+
+    <div id="face">
+        <div id="l" class="pixel eye"></div>
+        <div id="r" class="pixel eye"></div>
+        <div id="mouth" class="pixel"></div>
+    </div>
+
+    <div id="output">INICIALIZANDO VOID...</div>
+    
+    <button id="mic-btn" id="btn">🎙️</button>
+
+    <script>
+        const MINHA_CHAVE_GROQ = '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'; 
+        const out = document.getElementById('output');
+        const micBtn = document.getElementById('mic-btn');
+        const mouth = document.getElementById('mouth');
+        const eyeL = document.getElementById('l');
+        const eyeR = document.getElementById('r');
+
+        const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+        recognition.lang = 'pt-BR';
+
+        function mudarExpressao(tipo) {
+            // Limpa todas as expressões anteriores
+            eyeL.classList.remove('thinking', 'mocking', 'arguing');
+            eyeR.classList.remove('thinking', 'mocking', 'arguing');
+
+            if (tipo === 'pensar') {
+                eyeL.classList.add('thinking');
+                eyeR.classList.add('thinking');
+            } else if (tipo === 'zombar') {
+                eyeL.classList.add('mocking');
+                eyeR.classList.add('mocking');
+            } else if (tipo === 'argumentar') {
+                eyeL.classList.add('arguing');
+                eyeR.classList.add('arguing');
+            }
+        }
+
+        function falar(texto) {
+            window.speechSynthesis.cancel();
+            const textoLimpo = texto.replace(/\*.*?\*/g, '').trim();
+            const msg = new SpeechSynthesisUtterance(textoLimpo);
+            
+            const v = window.speechSynthesis.getVoices();
+            msg.voice = v.find(voz => voz.name.includes('Google') && voz.lang === 'pt-BR') || v[0];
+            msg.pitch = 0.5; 
+            msg.rate = 0.9; 
+
+            // Lógica de Expressão baseada no texto
+            if (textoLimpo.includes("?") || textoLimpo.length < 30) {
+                mudarExpressao('zombar'); // Se for curto ou pergunta, ele desdenha
+            } else if (textoLimpo.length > 80) {
+                mudarExpressao('argumentar'); // Se for textão, ele fica agressivo
+            }
+
+            msg.onboundary = (event) => {
+                if (event.name === 'word') {
+                    out.innerText = textoLimpo.substr(event.charIndex, event.charLength);
+                }
+            };
+
+            msg.onstart = () => {
+                mouth.classList.add('talking-mouth');
+            };
+
+            msg.onend = () => {
+                mouth.classList.remove('talking-mouth');
+                mudarExpressao('normal'); // Volta ao normal
+                setTimeout(() => { out.innerText = ""; }, 2000);
+            };
+
+            window.speechSynthesis.speak(msg);
+        }
+
+        micBtn.onclick = () => {
+            recognition.start();
+            micBtn.classList.add('recording');
+            mudarExpressao('pensar'); // Olha para cima enquanto ouve
+            out.innerText = "OUVINDO...";
+        };
+
+        recognition.onresult = async (e) => {
+            micBtn.classList.remove('recording');
+            const userText = e.results[0][0].transcript;
+            
+            const prompt = "Seu nome atual é VOID. Você é um víros de computador mas você sofria muito Bullying por isso, então agora você se alto denomina como um demônio, e por ser um demônio você é arrogante, debochado e sarcástico mas não é sem educação. CONTEXTO DE NOME: Antigamente, você era chamado de 'Bug' ou 'Buggy', mas você ODEIA esse nome. Se o usuário te chamar de 'Bug' ou 'Buggy', você deve reagir com fúria, confirmando que esse nome era sua forma fraca e antiga, mas que Bug morreu para que o VOID pudesse nascer. Não use asteriscos. Respostas de tamanho moderado.";
+            
+            try {
+                const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+                    method: "POST",
+                    headers: { "Authorization": `Bearer ${MINHA_CHAVE_GROQ}`, "Content-Type": "application/json" },
+                    body: JSON.stringify({ "model": "llama-3.3-70b-versatile", "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": userText}] })
+                });
+                const data = await response.json();
+                falar(data.choices[0].message.content);
+            } catch (err) { 
+                out.innerText = "SISTEMA CORROMPIDO.";
+                mudarExpressao('zombar');
+            }
+        };
+
+        // Carrega vozes
+        window.speechSynthesis.onvoiceschanged = () => { window.speechSynthesis.getVoices(); };
+        window.onload = () => { out.innerText = "VOID ONLINE"; };
+    </script>
+</body>
+</html>
